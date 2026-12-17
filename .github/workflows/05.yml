@@ -1,46 +1,68 @@
-name: 05.Factorio Version Badge
+name: 05.Factorio Version Bump
 
+# Hourly: if Factorio stable has moved past the version pinned in the Dockerfile,
+# pin the new version + Wube's SHA-256, update the badge, commit, and start the build (01).
+# Commits pushed with GITHUB_TOKEN don't trigger push workflows, so 01 is started explicitly via workflow_dispatch.
 on:
   schedule:
-    - cron: '0 */12 * * *'  # Every 12 hours
+    - cron: '7 * * * *'  # Every hour at :07
   workflow_dispatch:
 
+concurrency:
+  group: factorio-version-bump
+  cancel-in-progress: false
+
 jobs:
-  factorio-badge:
+  factorio-bump:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      actions: write
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Fetch latest Factorio stable version
-        id: factorio
+      - name: Compare pinned vs latest stable
+        id: ver
         run: |
-          STABLE_VERSION=$(curl -s https://factorio.com/api/latest-releases | jq -r '.stable.headless')
-          echo "version=$STABLE_VERSION" >> $GITHUB_OUTPUT
-          echo "Latest Factorio stable: $STABLE_VERSION"
+          LATEST=$(curl -fsSL --retry 3 https://factorio.com/api/latest-releases | jq -r '.stable.headless')
+          PINNED=$(grep -oP '^ARG FACTORIO_VERSION=\K\S+' Dockerfile)
+          [[ "$LATEST" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Bad upstream version: $LATEST"; exit 1; }
+          echo "latest=$LATEST" >> "$GITHUB_OUTPUT"
+          echo "pinned=$PINNED" >> "$GITHUB_OUTPUT"
+          echo "Pinned $PINNED / latest stable $LATEST"
 
-      - name: Create badge directory
-        run: mkdir -p .github/badges
-
-      - name: Generate badge JSON
+      - name: Pin new version and checksum
+        if: steps.ver.outputs.latest != steps.ver.outputs.pinned
+        env:
+          V: ${{ steps.ver.outputs.latest }}
         run: |
-          cat > .github/badges/factorio-version.json << EOF
+          SHA=$(curl -fsSL --retry 3 https://factorio.com/download/sha256sums/ \
+                | grep -E "  factorio-headless_linux_${V}\.tar\.xz\s*$" | awk '{print $1}' | head -1)
+          [[ "$SHA" =~ ^[0-9a-f]{64}$ ]] || { echo "No published SHA-256 for $V yet"; exit 1; }
+          sed -i -E "s/^ARG FACTORIO_VERSION=.*/ARG FACTORIO_VERSION=${V}/; s/^ARG FACTORIO_SHA256=.*/ARG FACTORIO_SHA256=${SHA}/" Dockerfile
+          mkdir -p .github/badges
+          cat > .github/badges/factorio-version.json << JSON
           {
             "schemaVersion": 1,
             "label": "Factorio Ver:",
-            "message": "${{ steps.factorio.outputs.version }}",
+            "message": "${V}",
             "color": "orange",
             "style": "plastic"
           }
-          EOF
+          JSON
+          git diff --stat
 
-      - name: Commit and push badge
+      - name: Commit, push, and start build
+        if: steps.ver.outputs.latest != steps.ver.outputs.pinned
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.ver.outputs.latest }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add .github/badges/factorio-version.json
-          git diff --staged --quiet || git commit -m "chore: update Factorio version badge to ${{ steps.factorio.outputs.version }}"
+          git add Dockerfile .github/badges/factorio-version.json
+          git commit -m "chore: bump Factorio to ${V}"
           git push
+          gh workflow run 01.yml --ref "${GITHUB_REF_NAME}"
