@@ -1,7 +1,7 @@
 services:
   factorio:
     container_name: factorio
-    image: slautomaton/factorio:stable
+    image: slautomaton/factorio:${FACTORIO_TAG:-stable} # exact version pinned in .env by update.sh
     dns: #This ensures the container itself, can resolve hosts for multiplayer verification and public server browser discoverability, on first try.
       - 8.8.8.8
       - 1.1.1.1
@@ -45,7 +45,6 @@ services:
       - AUTO_PAUSE=true
       - PORT=34197
       - RCON_PORT=27015
-      - FACTORIO_VERSION=stable
 
 secrets:
   FACTORIO_USERNAME:

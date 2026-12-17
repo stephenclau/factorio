@@ -21,13 +21,20 @@ RCON_HOST="localhost"  # Docker host where mcrcon runs (usually localhost)
 RCON_PORT="27015"
 RCON_PASSWORD_FILE="${COMPOSE_DIR}/.secrets/RCON_PASSWORD.txt" #from your Docker host
 
+# Image + backups
+IMAGE_REPO="slautomaton/factorio"
+ENV_FILE="${COMPOSE_DIR}/.env"            # holds FACTORIO_TAG=<version>, read by docker-compose.yml
+SAVES_DIR="${COMPOSE_DIR}/saves"
+BACKUP_DIR="${COMPOSE_DIR}/backups"
+BACKUPS_TO_KEEP=10
+
 # Countdown timings (in seconds)
 SLEEP_AFTER_15MIN=600   # Wait 10 minutes after 15-min warning
 SLEEP_AFTER_5MIN=240    # Wait 4 minutes after 5-min warning
 SLEEP_AFTER_1MIN=60     # Wait 1 minute after 1-min warning
 
 # Logging
-LOG_FILE="$(LOG_DIR)/factorio-updates.log"
+LOG_FILE="${LOG_DIR}/factorio-updates.log"
 
 #=============================================================================
 # FUNCTIONS
@@ -61,6 +68,10 @@ send_rcon() {
 #=============================================================================
 # MAIN SCRIPT
 #=============================================================================
+
+# Single instance: a countdown takes ~15 min, so skip if a previous run is still going
+exec 9>/tmp/factorio-update.lock
+flock -n 9 || exit 0
 
 log "========================================="
 log "Factorio Auto-Update Check Started"
@@ -113,6 +124,12 @@ if [ "$LATEST_VERSION" == "$CURRENT_VERSION" ]; then
     exit 0
 fi
 
+# Don't warn players or restart until GitHub Actions has actually published the new image
+if ! docker manifest inspect "${IMAGE_REPO}:${LATEST_VERSION}" > /dev/null 2>&1; then
+    log "Factorio $LATEST_VERSION released but ${IMAGE_REPO}:${LATEST_VERSION} isn't published yet. Will retry next run."
+    exit 0
+fi
+
 log "UPDATE AVAILABLE: $CURRENT_VERSION -> $LATEST_VERSION"
 log "Starting update countdown sequence..."
 
@@ -148,12 +165,28 @@ sleep 5
 # UPDATE PROCESS
 #=============================================================================
 
-log "Stopping container..."
 cd "$COMPOSE_DIR" || exit 1
+
+# Pull first so downtime is only the restart
+log "Pulling ${IMAGE_REPO}:${LATEST_VERSION}..."
+docker pull "${IMAGE_REPO}:${LATEST_VERSION}"
+
+log "Stopping container..."
 docker compose -f "$COMPOSE_FILE" down
 
-log "Pulling new image (slautomaton/factorio:stable)..."
-docker compose -f "$COMPOSE_FILE" pull
+# Back up saves: a save written by a newer version can't be loaded by an older one
+mkdir -p "$BACKUP_DIR"
+BACKUP_FILE="${BACKUP_DIR}/saves-${CURRENT_VERSION}-$(date +%Y%m%d-%H%M%S).tgz"
+log "Backing up saves to $BACKUP_FILE"
+tar czf "$BACKUP_FILE" -C "$SAVES_DIR" .
+ls -1t "$BACKUP_DIR"/saves-*.tgz | tail -n +$((BACKUPS_TO_KEEP + 1)) | xargs -r rm --
+
+# Pin the new version tag for compose (rollback = put the old version back in .env and `docker compose up -d`)
+if grep -q '^FACTORIO_TAG=' "$ENV_FILE" 2>/dev/null; then
+    sed -i "s/^FACTORIO_TAG=.*/FACTORIO_TAG=${LATEST_VERSION}/" "$ENV_FILE"
+else
+    echo "FACTORIO_TAG=${LATEST_VERSION}" >> "$ENV_FILE"
+fi
 
 log "Starting updated container..."
 docker compose -f "$COMPOSE_FILE" up -d
