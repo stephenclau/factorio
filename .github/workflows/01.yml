@@ -2,6 +2,7 @@ name: 01.Check Build Push To Docker
 on:
   workflow_dispatch:  
   push:
+    branches: [master]
     paths:
       - 'Dockerfile'
       - 'runfactorio.sh'
