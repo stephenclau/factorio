@@ -101,8 +101,26 @@ jobs:
         env:
           TRIVY_VEX: '.github/vex/golang-exceptions.vex.json'
 
+      # Remember which images the tags point to now, so the cleanup step can delete them once they're replaced.
+      - name: Record images the tags point to before this push
+        id: before
+        if: github.event_name != 'pull_request'
+        env:
+          NS: ${{ vars.DOCKERHUB_USERNAME }}
+          REPO: ${{ vars.DOCKERHUB_REPO }}
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          digests=""
+          for tag in stable "$VERSION"; do
+            d=$(curl -fsS "https://hub.docker.com/v2/namespaces/${NS}/repositories/${REPO}/tags/${tag}" | jq -r '.digest // empty') || d=""
+            echo "Before push: ${tag} -> ${d:-<none>}"
+            digests+="${d} "
+          done
+          echo "digests=${digests}" >> "$GITHUB_OUTPUT"
+
       # Same builder, same inputs: layers come from the scan build above, so the pushed image is the scanned image.
       - name: Build and push
+        id: push
         if: github.event_name != 'pull_request'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -120,3 +138,17 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.version=${{ steps.ver.outputs.version }}
             org.opencontainers.image.licenses=MIT
+
+      # Replace-on-push + keep the newest 10 version tags. Never fails the build (warnings only).
+      - name: Docker Hub retention (delete replaced images, keep newest 10 versions)
+        if: github.event_name != 'pull_request'
+        continue-on-error: true
+        env:
+          DH_NAMESPACE: ${{ vars.DOCKERHUB_USERNAME }}
+          DH_REPO: ${{ vars.DOCKERHUB_REPO }}
+          DH_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+          DH_DELETE_TOKEN: ${{ secrets.DOCKERHUB_DELETE_TOKEN }}
+          OLD_DIGESTS: ${{ steps.before.outputs.digests }}
+          NEW_DIGEST: ${{ steps.push.outputs.digest }}
+          KEEP_VERSIONS: '10'
+        run: bash .github/scripts/dockerhub-cleanup.sh
