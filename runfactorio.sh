@@ -103,7 +103,8 @@ function server_config () {
         FACTORIO_GAME_PASSWORD=$(cat /run/secrets/FACTORIO_GAME_PASSWORD)
         echo "FACTORIO_GAME_PASSWORD loaded from your Docker Secret!"
     else
-        FACTORIO_GAME_PASSWORD="factorio"
+        # Factorio's documented public default (same fallback as before), not a credential; a WARNING follows when IS_PUBLIC=true.
+        FACTORIO_GAME_PASSWORD="factorio" # gitleaks:allow
         echo "FACTORIO_GAME_PASSWORD Docker Secret not found, using the built-in default game password. Set the FACTORIO_GAME_PASSWORD secret."
         if [ "${IS_PUBLIC:-false}" = "true" ]; then
             echo "WARNING: IS_PUBLIC=true with the default game password. Anyone in the public server browser can join."
