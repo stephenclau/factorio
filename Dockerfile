@@ -18,6 +18,8 @@ RUN apt-get update && \
     curl \
     xz-utils \
     gosu \
+    jq \
+    openssl \
     tzdata && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*

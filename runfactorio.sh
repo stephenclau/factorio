@@ -1,10 +1,14 @@
 #!/bin/bash
 set -euo pipefail
-#Default timezone to America/Vancouver
-if [ -n "${TZ:-America/Vancouver}" ]; then
+# Default timezone to America/Vancouver. TZINFO is accepted for backward compatibility with older docs.
+TZ="${TZ:-${TZINFO:-America/Vancouver}}"
+export TZ
+if [ -f "/usr/share/zoneinfo/${TZ}" ]; then
     echo "Setting timezone to ${TZ}"
     ln -snf "/usr/share/zoneinfo/${TZ}" /etc/localtime
     echo "${TZ}" > /etc/timezone
+else
+    echo "WARNING: Unknown timezone '${TZ}'. Leaving the container clock on UTC."
 fi
 #setting bash variables
 FACTORIO_BIN="/opt/factorio/bin/x64/factorio"
@@ -39,14 +43,14 @@ echo "        ╚══════╝╚══════╝╚═╝  ╚═�
 echo "                                                                      ";
 echo "****************************************************************************";
 echo "****************************************************************************";  
-echo Server Name: ${SERVER_NAME}
-echo Description: ${SERVER_DESCRIPTION}
-echo Tags: ${TAGS}
-echo Ports: ${PORT}, ${RCON_PORT}
-echo Host User ID: ${UID}
-echo Host User Group ID: ${GID}
-echo Version: ${FACTORIO_VERSION}
-echo Timezone: ${TZ}
+echo "Server Name: ${SERVER_NAME}"
+echo "Description: ${SERVER_DESCRIPTION}"
+echo "Tags: ${TAGS}"
+echo "Ports: ${PORT}, ${RCON_PORT}"
+echo "Host User ID: ${UID}"
+echo "Host User Group ID: ${GID}"
+echo "Version: ${FACTORIO_VERSION}"
+echo "Timezone: ${TZ}"
 echo ""
 echo "****************************************************************************";
 
@@ -84,19 +88,26 @@ function server_config () {
     fi
     # Using openssl to generate a random 32 character string if the password is empty
     # Base64 encoding ensures there is no weird characters in the password that could mess up this script
+    # Secret values are never echoed: docker logs are retained and shipped (Portainer, log aggregators).
     if [ -f "/run/secrets/RCON_PASSWORD" ]; then
         RCON_PASSWORD=$(cat /run/secrets/RCON_PASSWORD)
         echo "RCON_PASSWORD loaded from your Docker Secret!"
+    elif [ -n "${RCON_PASSWORD:-}" ]; then
+        echo "RCON_PASSWORD Docker Secret not found, using RCON_PASSWORD from the environment (value not shown)."
     else
-        echo "RCON_PASSWORD Docker Secret not found, setting default random password to ${RCON_PASSWORD:=$(openssl rand -base64 24)}."
+        RCON_PASSWORD=$(openssl rand -base64 24)
+        echo "RCON_PASSWORD Docker Secret not found, generated a random RCON password for this run (value not shown)."
     fi
 
     if [ -f "/run/secrets/FACTORIO_GAME_PASSWORD" ]; then
         FACTORIO_GAME_PASSWORD=$(cat /run/secrets/FACTORIO_GAME_PASSWORD)
         echo "FACTORIO_GAME_PASSWORD loaded from your Docker Secret!"
     else
-        FACTORIO_GAME_PASSWORD=""
-        echo "FACTORIO_GAME_PASSWORD Docker Secret not found, setting default password to ${FACTORIO_GAME_PASSWORD:=factorio}."
+        FACTORIO_GAME_PASSWORD="factorio"
+        echo "FACTORIO_GAME_PASSWORD Docker Secret not found, using the built-in default game password. Set the FACTORIO_GAME_PASSWORD secret."
+        if [ "${IS_PUBLIC:-false}" = "true" ]; then
+            echo "WARNING: IS_PUBLIC=true with the default game password. Anyone in the public server browser can join."
+        fi
     fi
     # create server-settings.json file
     if [ -f "/opt/factorio/config/server-settings.json" ]; then
@@ -104,43 +115,79 @@ function server_config () {
     else
         echo "Creating NEW server-settings.json..."
     fi
-    # The 'here document' '<<-' redirection deletes all leading tabs
-    # Replacing the tabs with spaces will break the script.
-    # fix for TAGS to be a proper JSON array
-    TAGS_JSON=$(echo "${TAGS}" | sed 's/,/","/g')
-    cat > /opt/factorio/config/server-settings.json <<- EOF
-        {
-            "name": "${SERVER_NAME}",
-            "description": "${SERVER_DESCRIPTION}",
-            "tags": ["${TAGS_JSON}"],
-            "max_players": ${MAX_PLAYERS},
-            "visibility": {
-                "public": ${IS_PUBLIC},
-                "lan": ${IS_LAN}
-            },
-            "require_user_verification": ${REQUIRE_USER_VERIFICATION},
-            "allow_commands": "${ALLOW_COMMANDS}",
-            "autosave_interval": ${AUTOSAVE_INTERVAL},
-            "autosave_slots": ${AUTOSAVE_SLOTS},
-            "autosave_only_on_server": ${AUTOSAVE_SERVER_ONLY},
-            "afk_autokick_interval": ${AFK_AUTOKICK_INTERVAL},
-            "auto_pause": ${AUTO_PAUSE},
-            "auto_pause_when_players_connect": ${AUTO_PAUSE_WHEN_PLAYERS_CONNECT},
-            "only_admins_can_pause_the_game": ${ONLY_ADMINS_CAN_PAUSE},
-            "ignore_player_limit_for_returning_players": ${IGNORE_PLAYER_LIMIT_FOR_RETURNING_PLAYERS},
-            "token": "${FACTORIO_TOKEN}",
-            "username": "${FACTORIO_USERNAME}",
-            "game_password": "${FACTORIO_GAME_PASSWORD}",
-            "minimum_segment_size": 25,
-            "minimum_segment_size_peer_count": 20,
-            "maximum_segment_size": 100,
-            "maximum_segment_size_peer_count": 10,
-            "minimum_latency_in_ticks": 2,
-            "max_heartbeat_per_second": 60,
-            "max_upload_slots": 0,
-            "max_upload_in_kilobytes_per_second": 0
-        }
-EOF
+    # ALLOW_COMMANDS is canonical; ALLOWCOMMANDS (Dockerfile ENV and older docs) is still honored.
+    ALLOW_COMMANDS="${ALLOW_COMMANDS:-${ALLOWCOMMANDS:-admins-only}}"
+    case "${ALLOW_COMMANDS}" in
+        true|false|admins-only) ;;
+        *) echo "ERROR: ALLOW_COMMANDS must be true, false or admins-only (got '${ALLOW_COMMANDS}')."; exit 1 ;;
+    esac
+    # Validate booleans/integers up front so a typo fails with a clear message instead of a JSON parse error.
+    for var in IS_PUBLIC IS_LAN REQUIRE_USER_VERIFICATION AUTOSAVE_SERVER_ONLY AUTO_PAUSE \
+               AUTO_PAUSE_WHEN_PLAYERS_CONNECT ONLY_ADMINS_CAN_PAUSE IGNORE_PLAYER_LIMIT_FOR_RETURNING_PLAYERS; do
+        case "${!var}" in
+            true|false) ;;
+            *) echo "ERROR: ${var} must be true or false (got '${!var}')."; exit 1 ;;
+        esac
+    done
+    for var in MAX_PLAYERS AUTOSAVE_INTERVAL AUTOSAVE_SLOTS AFK_AUTOKICK_INTERVAL; do
+        if ! [[ "${!var}" =~ ^[0-9]+$ ]]; then
+            echo "ERROR: ${var} must be a whole number (got '${!var}')."; exit 1
+        fi
+    done
+    # jq handles all escaping, so quotes, apostrophes and backslashes in names/descriptions/passwords are safe.
+    # TAGS stays a comma-separated list; blanks are dropped and whitespace trimmed.
+    # File is created owner-only because it holds the token and game password.
+    (
+    umask 077
+    jq -n \
+        --arg name "${SERVER_NAME}" \
+        --arg description "${SERVER_DESCRIPTION}" \
+        --arg tags "${TAGS}" \
+        --argjson max_players "${MAX_PLAYERS}" \
+        --argjson is_public "${IS_PUBLIC}" \
+        --argjson is_lan "${IS_LAN}" \
+        --argjson require_user_verification "${REQUIRE_USER_VERIFICATION}" \
+        --arg allow_commands "${ALLOW_COMMANDS}" \
+        --argjson autosave_interval "${AUTOSAVE_INTERVAL}" \
+        --argjson autosave_slots "${AUTOSAVE_SLOTS}" \
+        --argjson autosave_only_on_server "${AUTOSAVE_SERVER_ONLY}" \
+        --argjson afk_autokick_interval "${AFK_AUTOKICK_INTERVAL}" \
+        --argjson auto_pause "${AUTO_PAUSE}" \
+        --argjson auto_pause_when_players_connect "${AUTO_PAUSE_WHEN_PLAYERS_CONNECT}" \
+        --argjson only_admins_can_pause "${ONLY_ADMINS_CAN_PAUSE}" \
+        --argjson ignore_player_limit "${IGNORE_PLAYER_LIMIT_FOR_RETURNING_PLAYERS}" \
+        --arg token "${FACTORIO_TOKEN}" \
+        --arg username "${FACTORIO_USERNAME}" \
+        --arg game_password "${FACTORIO_GAME_PASSWORD}" \
+        '{
+            name: $name,
+            description: $description,
+            tags: ($tags | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(length > 0))),
+            max_players: $max_players,
+            visibility: { public: $is_public, lan: $is_lan },
+            require_user_verification: $require_user_verification,
+            allow_commands: $allow_commands,
+            autosave_interval: $autosave_interval,
+            autosave_slots: $autosave_slots,
+            autosave_only_on_server: $autosave_only_on_server,
+            afk_autokick_interval: $afk_autokick_interval,
+            auto_pause: $auto_pause,
+            auto_pause_when_players_connect: $auto_pause_when_players_connect,
+            only_admins_can_pause_the_game: $only_admins_can_pause,
+            ignore_player_limit_for_returning_players: $ignore_player_limit,
+            token: $token,
+            username: $username,
+            game_password: $game_password,
+            minimum_segment_size: 25,
+            minimum_segment_size_peer_count: 20,
+            maximum_segment_size: 100,
+            maximum_segment_size_peer_count: 10,
+            minimum_latency_in_ticks: 2,
+            max_heartbeats_per_second: 60,
+            max_upload_slots: 0,
+            max_upload_in_kilobytes_per_second: 0
+        }' > /opt/factorio/config/server-settings.json
+    )
     echo "COMPLETED -- Configuration JSON file created at /opt/factorio/config."
     echo "Aligning Factorio Config directory permissions to UID:GID ${UID}:${GID}..."
     chown -R "${UID}:${GID}" /opt/factorio/config
@@ -149,28 +196,50 @@ EOF
     echo "Begin save file handling..."
     echo "****************************************************************************";
 }
+# Creates a brand-new map. Runs as the factorio user so the file is owned correctly.
+function create_new_save () {
+    echo "Creating a new map at ${1}..."
+    gosu factorio "${FACTORIO_BIN}" --create "${1}"
+    echo "Created new save at ${1}"
+}
+# Newest *.zip in the saves folder (uploads and autosaves alike), or empty if there are none.
+function newest_save () {
+    find "${SAVE_DIR}" -maxdepth 1 -type f -name '*.zip' -printf '%T@\t%p\n' | sort -rn | awk -F'\t' 'NR==1 {print $2}'
+}
+# Save selection, in order:
+#   1. SAVE_NAME set   -> load exactly that file; refuse to start if it's missing (never create over it).
+#   2. LOAD_LATEST_SAVE=true  -> load the newest *.zip in the saves folder.
+#   3. LOAD_LATEST_SAVE=false -> load _autosave1.zip.
+# A new map is only created when the saves folder has no save to load.
 function save_file_handler () {
     LOAD_LATEST_SAVE=${LOAD_LATEST_SAVE:-true}
-     # If SAVE_NAME isn't set or SAVE_DIR doesn't exist, create default save
-    if [[ -z "${SAVE_NAME:-}" ]] || [[ ! -d "${SAVE_DIR}" ]]; then
-        echo "SAVE_NAME or SAVE_DIR not specified, creating default save..."
-        LOAD_SAVE="${SAVE_DIR}/_autosave1.zip"
-        ${FACTORIO_BIN} --create "${LOAD_SAVE}"
-        echo "Created new save at ${LOAD_SAVE}"
-        return 0
-    fi
-    if [[ "${LOAD_LATEST_SAVE}" == "true" ]]; then
-    LOAD_SAVE=$(ls -1t "${SAVE_DIR}"/"${SAVE_NAME}" 2>/dev/null | head -n 1)
+    mkdir -p "${SAVE_DIR}"
+    chown "${UID}:${GID}" "${SAVE_DIR}"
+    if [[ -n "${SAVE_NAME:-}" ]]; then
+        LOAD_SAVE="${SAVE_DIR}/${SAVE_NAME}"
+        if [[ ! -f "${LOAD_SAVE}" ]]; then
+            echo "ERROR: SAVE_NAME=${SAVE_NAME} was not found in ${SAVE_DIR}. Saves present (newest first):"
+            find "${SAVE_DIR}" -maxdepth 1 -type f -name '*.zip' -printf '%T@\t%f\n' | sort -rn | awk -F'\t' '{print "  " $2} END {if (NR == 0) print "  (none)"}'
+            echo "Refusing to start so an existing world is never replaced by a new map."
+            echo "Fix SAVE_NAME, upload the save, or clear SAVE_NAME to load the newest save (or create one if the folder is empty)."
+            exit 1
+        fi
+        echo "Loading save named by SAVE_NAME: ${LOAD_SAVE}"
+    elif [[ "${LOAD_LATEST_SAVE}" == "true" ]]; then
+        LOAD_SAVE=$(newest_save)
         if [[ -z "${LOAD_SAVE}" ]]; then
-            echo "No save found, creating new save..."
-            ${FACTORIO_BIN} --create "${SAVE_DIR}/_autosave1.zip"
+            echo "No saves found in ${SAVE_DIR}."
             LOAD_SAVE="${SAVE_DIR}/_autosave1.zip"
+            create_new_save "${LOAD_SAVE}"
+        else
+            echo "Loading newest save: ${LOAD_SAVE}"
         fi
     else
-    LOAD_SAVE="${SAVE_DIR}/_autosave1.zip"
+        LOAD_SAVE="${SAVE_DIR}/_autosave1.zip"
         if [[ ! -f "${LOAD_SAVE}" ]]; then
-            ${FACTORIO_BIN} --create "${LOAD_SAVE}"
+            create_new_save "${LOAD_SAVE}"
         fi
+        echo "Loading ${LOAD_SAVE}"
     fi
 
 echo "Aligning Factorio Saves directory permissions to UID:GID ${UID}:${GID}..."
