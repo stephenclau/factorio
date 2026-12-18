@@ -58,7 +58,18 @@ groupmod -g ${GID} factorio \
 && usermod -u ${UID} -g ${GID} factorio
 
 echo "Aligning container directory permissions to the host user UID:GID ${UID}:${GID}..."
-chown -R "${UID}:${GID}" /opt/factorio
+# Data folders (often host bind mounts with their own owner) are always aligned.
+for dir in /opt/factorio/saves /opt/factorio/mods /opt/factorio/config /opt/factorio/log /opt/factorio/scenarios /opt/factorio/script-output; do
+    if [ -e "${dir}" ]; then
+        chown -R "${UID}:${GID}" "${dir}"
+    fi
+done
+# The game install is already owned by the image default (845:845). Re-own it only when the host UID/GID differ:
+# chown on image files copies each one into the container's writable layer (a second full copy of the game).
+if [ "$(stat -c '%u:%g' /opt/factorio)" != "${UID}:${GID}" ]; then
+    echo "Host UID/GID differ from the image default, re-owning the full game install (one-time per container)..."
+    chown -R "${UID}:${GID}" /opt/factorio
+fi
 echo "Permissions aligned."
 echo "****************************************************************************"; 
 }

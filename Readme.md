@@ -74,6 +74,17 @@ services:
     hostname: factorio-dedicated
     init: true
     restart: "unless-stopped"
+    security_opt:
+      - no-new-privileges:true # gosu drops to the factorio user without setuid binaries, so this is safe
+    cap_drop:
+      - ALL
+    cap_add: # only what runfactorio.sh needs as root before dropping to the factorio user
+      - CHOWN        # align UID/GID on data folders
+      - DAC_OVERRIDE # read host-owned secrets/bind mounts while aligning
+      - FOWNER       # usermod/groupmod file ownership changes
+      - SETUID       # gosu
+      - SETGID       # gosu
+      - AUDIT_WRITE  # usermod/groupmod audit messages (in Docker's default set)
     logging:
       driver: json-file
       options:

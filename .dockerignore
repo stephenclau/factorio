@@ -9,3 +9,9 @@ test/
 .secrets/*
 */.secrets/*
 hostfiles/*
+# Not needed in the build context (host-side files, docs, CI)
+hostfiles/
+docs/
+*.md
+LICENSE
+**/.secrets
