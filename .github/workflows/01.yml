@@ -30,7 +30,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Read pinned Factorio version from Dockerfile
         id: ver
@@ -67,7 +67,7 @@ jobs:
           tags: factorio:scan
 
       - name: Trivy scan report (CRITICAL, HIGH)
-        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
           version: 'v0.76.2'
           image-ref: 'factorio:scan'
@@ -89,7 +89,7 @@ jobs:
 
       # Gate: fixable CRITICAL vulnerabilities block the push. Add VEX statements for false positives.
       - name: Trivy gate (fail on fixable CRITICAL)
-        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
           version: 'v0.76.2'
           image-ref: 'factorio:scan'
