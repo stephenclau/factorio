@@ -16,7 +16,7 @@ This repository contains a Docker container image that hosts a Factorio Space Ag
 1. Use your Factorio game client to preview map gen settings.
 2. Use your Factorio game client to preview, download, and install mods you want you use.
 3. Navigate through your Factorio game client's directory, find **`map.zip`** and **`/mods`**, and then copy your map and mods into **`host/path/to/saves`** and **`host/path/to/mods`** on your container host, which are mounted to **`/opt/factorio/saves`** and **`/opt/factorio`**, respectively via your **`docker-compose.yml`** file. 
-4. Remote into your host, either create a **`workdir`**, or use your home directory and from your **`workdir`**, author your **`.secrets`** and **`docker-compose.yml`**. FACTORIO_USERNAME, FACTORIO_PASSWORD or FACTORIO_TOKEN are PREREQUISITES for your server to be included on the official Factorio server browser. You can leave these blank if you intend to be LAN only. 
+4. Remote into your host, either create a **`workdir`**, or use your home directory and from your **`workdir`**, author your **`.secrets`** and **`docker-compose.yml`**. FACTORIO_USERNAME, FACTORIO_PASSWORD or FACTORIO_TOKEN are PREREQUISITES for your server to be included on the official Factorio server browser. You can leave these blank if you intend to be LAN only. FACTORIO_GAME_PASSWORD is REQUIRED when IS_PUBLIC=true: there is no built-in default password, and the container refuses to start a public server without it. 
 5. Use **`docker compose up -d`** to run the server.
 6. Use **`docker compose down`**  to kill the server.
 7. When making changes to ENV variables within the **`docker-compose.yml`**, you MUST use a **`docker compose down/up`** cycle.

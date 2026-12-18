@@ -99,16 +99,22 @@ function server_config () {
         echo "RCON_PASSWORD Docker Secret not found, generated a random RCON password for this run (value not shown)."
     fi
 
+    # No hard-coded fallback password. A public server must have a game password secret.
     if [ -f "/run/secrets/FACTORIO_GAME_PASSWORD" ]; then
         FACTORIO_GAME_PASSWORD=$(cat /run/secrets/FACTORIO_GAME_PASSWORD)
         echo "FACTORIO_GAME_PASSWORD loaded from your Docker Secret!"
     else
-        # Factorio's documented public default (same fallback as before), not a credential; a WARNING follows when IS_PUBLIC=true.
-        FACTORIO_GAME_PASSWORD="factorio" # gitleaks:allow
-        echo "FACTORIO_GAME_PASSWORD Docker Secret not found, using the built-in default game password. Set the FACTORIO_GAME_PASSWORD secret."
+        FACTORIO_GAME_PASSWORD=""
+        echo "FACTORIO_GAME_PASSWORD Docker Secret not found."
+    fi
+    if [ -z "${FACTORIO_GAME_PASSWORD}" ]; then
         if [ "${IS_PUBLIC:-false}" = "true" ]; then
-            echo "WARNING: IS_PUBLIC=true with the default game password. Anyone in the public server browser can join."
+            echo "ERROR: IS_PUBLIC=true but the FACTORIO_GAME_PASSWORD secret is missing or empty."
+            echo "Refusing to publish a server anyone in the public browser could join."
+            echo "Put a password in .secrets/FACTORIO_GAME_PASSWORD.txt (mapped in docker-compose.yml) or set IS_PUBLIC=false."
+            exit 1
         fi
+        echo "WARNING: No game password set. LAN-only server: anyone on your network can join."
     fi
     # create server-settings.json file
     if [ -f "/opt/factorio/config/server-settings.json" ]; then
