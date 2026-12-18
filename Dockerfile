@@ -10,7 +10,7 @@ ARG FACTORIO_SHA256=78da2f5aa99e9e0af7586d6bf82c04aae91165d53036720dabb26e855688
 #==============================================================================
 # Stage 1: download + verify + unpack. curl and xz-utils never reach the final image.
 #==============================================================================
-FROM debian:trixie-20261104-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2 AS fetch
+FROM debian:trixie-20261123-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS fetch
 ARG FACTORIO_VERSION
 ARG FACTORIO_SHA256
 ARG DEBIAN_FRONTEND=noninteractive
@@ -35,7 +35,7 @@ RUN FACTORIO_DOWNLOAD_URL="https://factorio.com/get-download/${FACTORIO_VERSION}
 #==============================================================================
 # Stage 2: runtime
 #==============================================================================
-FROM debian:trixie-20261104-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
+FROM debian:trixie-20261123-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 
 # Arguments can only be set at build time, not runtime, and are baked into the build meta data. Do not put secrets in here.
 ARG DEBIAN_FRONTEND=noninteractive
