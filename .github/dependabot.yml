@@ -1,0 +1,15 @@
+version: 2
+updates:
+  # Keeps SHA-pinned Actions current (PRs update the SHA and the version comment).
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+  # Keeps the pinned debian:trixie-*-slim@sha256 base image current. Merging a bump rebuilds the image.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly

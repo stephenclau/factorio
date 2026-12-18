@@ -1,12 +1,25 @@
 name: 01.Check Build Push To Docker
 on:
-  workflow_dispatch:  
+  workflow_dispatch:
   push:
     branches: [master]
     paths:
       - 'Dockerfile'
       - 'runfactorio.sh'
-   
+  # PRs build and scan the image but never push it.
+  pull_request:
+    paths:
+      - 'Dockerfile'
+      - 'runfactorio.sh'
+      - '.dockerignore'
+      - '.github/workflows/01.yml'
+  # Weekly rebuild so Debian security patches (apt-get upgrade) land between Factorio releases.
+  schedule:
+    - cron: '41 3 * * 1'
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   docker-build-n-push:
@@ -14,10 +27,10 @@ jobs:
     permissions:
       contents: read
       security-events: write
-    
+
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Read pinned Factorio version from Dockerfile
         id: ver
@@ -26,26 +39,84 @@ jobs:
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Bad version: $VERSION"; exit 1; }
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Building Factorio $VERSION"
+
       - name: Login to Docker Hub
-        uses: docker/login-action@v4
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_TOKEN }}
-      
+
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Validate build configuration
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           call: check
 
+      # Build once into the local Docker engine so the exact image can be scanned before anything is pushed.
+      # No cross-run cache on purpose: a cached `apt-get upgrade` layer would skip Debian security patches.
+      - name: Build image for scanning
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          push: false
+          tags: factorio:scan
+
+      - name: Trivy scan report (CRITICAL, HIGH)
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1
+        with:
+          version: 'v0.76.2'
+          image-ref: 'factorio:scan'
+          ignore-unfixed: 'true'
+          format: 'sarif'
+          exit-code: 0
+          severity: 'CRITICAL,HIGH'
+          output: 'trivy-build.sarif'
+          limit-severities-for-sarif: 'true'
+        env:
+          TRIVY_VEX: '.github/vex/golang-exceptions.vex.json'
+
+      - name: Upload Trivy results to GitHub Security tab
+        if: always()
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: 'trivy-build.sarif'
+          category: 'trivy-build'
+
+      # Gate: fixable CRITICAL vulnerabilities block the push. Add VEX statements for false positives.
+      - name: Trivy gate (fail on fixable CRITICAL)
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1
+        with:
+          version: 'v0.76.2'
+          image-ref: 'factorio:scan'
+          ignore-unfixed: 'true'
+          format: 'table'
+          exit-code: 1
+          severity: 'CRITICAL'
+          skip-setup-trivy: true
+        env:
+          TRIVY_VEX: '.github/vex/golang-exceptions.vex.json'
+
+      # Same builder, same inputs: layers come from the scan build above, so the pushed image is the scanned image.
       - name: Build and push
-        uses: docker/build-push-action@v7
+        if: github.event_name != 'pull_request'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           push: true
+          provenance: mode=max
+          sbom: true
           tags: |
             ${{ vars.DOCKERHUB_USERNAME }}/${{ vars.DOCKERHUB_REPO }}:stable
             ${{ vars.DOCKERHUB_USERNAME }}/${{ vars.DOCKERHUB_REPO }}:${{ steps.ver.outputs.version }}
+          labels: |
+            org.opencontainers.image.title=factorio
+            org.opencontainers.image.description=Containerized dedicated server for Factorio Space Age with mod support
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ steps.ver.outputs.version }}
+            org.opencontainers.image.licenses=MIT
