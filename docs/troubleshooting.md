@@ -22,4 +22,4 @@ A list of common issues and solutions to get you and your team underway to the s
 ***Why?*** This folder contains all the core files of the game, settings, and logs. Mounting an empty folder on your host to the **`opt/factorio/data`** folder will not have the container write to your host. On the contrary, at run time, the mount statements will override your containers instructions to read from an empty folder on your host, despite unpacking the server binaries to **`opt/factorio/data`** within the container itself.  
 
 ## See Something? Say Something!
-Open an [issue](https://github.com/slauth82/factorio/issues), and I'll respond as soon as I can. 
+Open an [issue](https://github.com/stephenclau/factorio/issues), and I'll respond as soon as I can. 

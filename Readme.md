@@ -1,12 +1,12 @@
 ![Docker Image Version](https://img.shields.io/docker/v/slautomaton/factorio?arch=amd64&style=plastic&logo=docker&label=Image%20Version)
 ![Docker Image Size](https://img.shields.io/docker/image-size/slautomaton/factorio?arch=amd64&style=plastic&logo=docker&label=Image%20Size) \
-![Factorio Version](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/slauth82/factorio/master/.github/badges/factorio-version.json)
+![Factorio Version](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/stephenclau/factorio/master/.github/badges/factorio-version.json)
 ![Static Badge](https://img.shields.io/badge/Debian-13?style=plastic&logo=debian&label=Base%20Image&color=orange)
-![GitHub License](https://img.shields.io/github/license/slauth82/factorio?style=plastic&logo=github&lable=License)
-![GitHub last commit](https://img.shields.io/github/last-commit/slauth82/factorio?style=plastic&logo=github&label=Last%20Commit)
-![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/slauth82/factorio/01.yml?style=plastic&logo=github&label=Build) \
-![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/slauth82/factorio/02.yml?style=plastic&logo=google&label=OSV%20Scan%20Check)
-![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/slauth82/factorio/04.yml?style=plastic&logo=trivy&label=Trivy%20CVE)
+![GitHub License](https://img.shields.io/github/license/stephenclau/factorio?style=plastic&logo=github&label=License)
+![GitHub last commit](https://img.shields.io/github/last-commit/stephenclau/factorio?style=plastic&logo=github&label=Last%20Commit)
+![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/stephenclau/factorio/01.yml?style=plastic&logo=github&label=Build) \
+![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/stephenclau/factorio/02.yml?style=plastic&logo=google&label=OSV%20Scan%20Check)
+![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/stephenclau/factorio/04.yml?style=plastic&logo=trivy&label=Trivy%20CVE)
 ![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/stephenclau/factorio/458957180?style=plastic&logo=dependabot&label=Dependabot)
 
 # Containerized Factorio Space Age Dedicated Server

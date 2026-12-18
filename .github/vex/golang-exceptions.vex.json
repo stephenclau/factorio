@@ -1,7 +1,7 @@
 {
   "@context": "https://openvex.dev/ns/v0.2.0",
-  "@id": "https://slauth82.github.io/factorio/vex",
-  "author": "slauth82",
+  "@id": "https://stephenclau.github.io/factorio/vex",
+  "author": "stephenclau",
   "timestamp": "2025-11-09T21:26:00Z",
   "version": 1,
   "statements": [
