@@ -8,14 +8,19 @@ services:
     hostname: factorio-dedicated
     init: true
     restart: "unless-stopped"
+    logging: # cap docker logs so they can't fill the disk
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     ports:
       - 34197:34197/udp
-      - 27015:27015/tcp
+      - 127.0.0.1:27015:27015/tcp # RCON on localhost only (Docker publishes bypass UFW); update.sh uses localhost
     volumes:
       - /home/factorio/mods:/opt/factorio/mods
       - /home/factorio/scenarios:/opt/factorio/scenarios
       - /home/factorio/saves:/opt/factorio/saves
-      - /var/log:/opt/factorio/logs
+      - /home/factorio/log:/opt/factorio/log # console.log; matches LOG_DIR in runfactorio.sh
     secrets:
       - FACTORIO_USERNAME
       - FACTORIO_TOKEN

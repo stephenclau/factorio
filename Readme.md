@@ -16,7 +16,7 @@ This repository contains a Docker container image that hosts a Factorio Space Ag
 1. Use your Factorio game client to preview map gen settings.
 2. Use your Factorio game client to preview, download, and install mods you want you use.
 3. Navigate through your Factorio game client's directory, find **`map.zip`** and **`/mods`**, and then copy your map and mods into **`host/path/to/saves`** and **`host/path/to/mods`** on your container host, which are mounted to **`/opt/factorio/saves`** and **`/opt/factorio`**, respectively via your **`docker-compose.yml`** file. 
-4. Remote into your host, either create a **`workdir`**, or use your home directory and from your **`workdir`**, author your **`.secrets`** and **`docker-compose.yml`**. FACTORIO_USERNAME, FACTORIO_PASSWORD or FACTORIO_TOKEN are PREREQUISITES for your server to be included on the official Factorio server browser. You can leave these blank if you intend to be LAN only. 
+4. Remote into your host, either create a **`workdir`**, or use your home directory and from your **`workdir`**, author your **`.secrets`** and **`docker-compose.yml`**. FACTORIO_USERNAME, FACTORIO_PASSWORD or FACTORIO_TOKEN are PREREQUISITES for your server to be included on the official Factorio server browser. You can leave these blank if you intend to be LAN only. FACTORIO_GAME_PASSWORD is REQUIRED when IS_PUBLIC=true: there is no built-in default password, and the container refuses to start a public server without it. 
 5. Use **`docker compose up -d`** to run the server.
 6. Use **`docker compose down`**  to kill the server.
 7. When making changes to ENV variables within the **`docker-compose.yml`**, you MUST use a **`docker compose down/up`** cycle.
@@ -28,20 +28,20 @@ Skip steps 1 and 2 above and begin with step 3.
 | ENV Var| Description| Default Value|
 |--------|------------|--------------|
 |SERVER_NAME| Name of the game as it will appear in the game listing.
-|SERVER_DESCRIPTION| Description of the game that will appear in the listing. (Do not use contractions. An apostrophe will throw an error as an invalid escape param)
+|SERVER_DESCRIPTION| Description of the game that will appear in the listing. Quotes and apostrophes are safe.
 |TAGS| Tags!
-|LOAD_LATEST_SAVE| NOT OPTIONAL - Tells runfactorio.sh to load the map named specified under SAVE_NAME. | true 
-|SAVE_NAME| NOT OPTIONAL - Name of map file e.g. map.zip  
+|LOAD_LATEST_SAVE| Used only when SAVE_NAME is empty. true loads the newest .zip in the saves folder (an upload or the latest autosave); false loads _autosave1.zip. A new map is created only if the saves folder has no saves. | true 
+|SAVE_NAME| Name of the map file to load, e.g. map.zip. Takes priority over LOAD_LATEST_SAVE. If the file is missing the container refuses to start rather than create a new map over your world. |
 |MAX_PLAYERS| Maximum number of players. 0 means unlimited.| 0
 |IS_PUBLIC| Game will be published on the official Factorio matching server. | false
 |IS_LAN| Game will be broadcast on LAN. | true
 |REQUIRE_USER_VERIFICATION| Requres players to have a valid account with Factorio.com. |true 
-|ALLOWCOMMANDS| Possible values are, true, false and admins-only. |admins-only
+|ALLOW_COMMANDS| Possible values are, true, false and admins-only. The older name ALLOWCOMMANDS is still accepted. |admins-only
 |AUTOSAVE_INTERVAL| Autosave interval in MINUTES. | 10
 |AUTOSAVE_SLOTS| Server autosave slots, it is cycled through when the server autosaves. | 5
 |UID| NOT OPTIONAL - Nonroot user UID on the host. | 845
 |GID| NOT OPTIONAL - Nonroot user GID on the host. | 845
-|TZINFO| Timezone for container for logs. | America/Los_Angeles
+|TZ| Timezone for container for logs. The older name TZINFO is still accepted. | America/Vancouver
 |AUTOSAVE_SERVER_ONLY| Whether autosaves should be saved only on server or also on all connected clients. |true
 |AFK_AUTOKICK_INTERVAL|How many minutes until someone is kicked when doing nothing, 0 for never. | 0
 |AUTO_PAUSE| Whether should the server be paused when no players are present. | true
@@ -74,13 +74,19 @@ services:
     hostname: factorio-dedicated
     init: true
     restart: "unless-stopped"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     ports:
       - 34197:34197/udp
-      - 27015:27015/tcp
+      - 127.0.0.1:27015:27015/tcp ##RCON on localhost only. Docker-published ports bypass UFW.
     volumes:
       - /home/factorio/mods:/opt/factorio/mods
       - /home/factorio/scenarios:/opt/factorio/scenarios
       - /home/factorio/saves:/opt/factorio/saves
+      - /home/factorio/log:/opt/factorio/log
     secrets:
       - FACTORIO_USERNAME
       - FACTORIO_TOKEN
@@ -88,20 +94,20 @@ services:
       - RCON_PASSWORD
     environment:
       - SERVER_NAME=My Awesome Factorio Server
-      - SERVER_DESCRIPTION=Some description here. ##do not use contractions.(') will throw an error in the shell script.
+      - SERVER_DESCRIPTION=Some description here.
       - TAGS=game,factorio,dedicated,server,spaceage,modded
-      - LOAD_LATEST_SAVE=true ##This is my custom variable tells the runfactorio.sh entrypoint scrip to look map named as SAVE_NAME to load.
+      - LOAD_LATEST_SAVE=true ##Only used when SAVE_NAME is empty: loads the newest save in the saves folder.
       - SAVE_NAME=map.zip
       - MAX_PLAYERS=10
       - IS_PUBLIC=true
       - IS_LAN=true
       - REQUIRE_USER_VERIFICATION=true
-      - ALLOWCOMMANDS=admins-only
+      - ALLOW_COMMANDS=admins-only
       - AUTOSAVE_INTERVAL=10
       - AUTOSAVE_SLOTS=5
       - UID=123 #Nonroot user UID on the host
       - GID=123 #Nonroot user GID on the host
-      - TZINFO=America/Los_Angeles
+      - TZ=America/Los_Angeles
       - AUTOSAVE_SERVER_ONLY=false 
       - AFK_AUTOKICK_INTERVAL=0 
       - AUTO_PAUSE=false 
