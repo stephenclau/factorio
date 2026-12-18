@@ -7,7 +7,7 @@
 ![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/slauth82/factorio/01.yml?style=plastic&logo=github&label=Build) \
 ![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/slauth82/factorio/02.yml?style=plastic&logo=google&label=OSV%20Scan%20Check)
 ![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/slauth82/factorio/04.yml?style=plastic&logo=trivy&label=Trivy%20CVE)
-[![Dependabot Updates](https://github.com/stephenclau/factorio/actions/workflows/dependabot/dependabot-updates/badge.svg)](https://github.com/stephenclau/factorio/actions/workflows/dependabot/dependabot-updates)
+![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/stephenclau/factorio/458957180?style=plastic&logo=dependabot&label=Dependabot)
 
 # Containerized Factorio Space Age Dedicated Server
 This repository contains a Docker container image that hosts a Factorio Space Age dedicated server for users with maps they already previewed or started locally. This image completely ignores server-sided map gen commandline, because I believe everyone will want to use the GUI to preview their map seeds and adjust difficulty sliders as its faster to get started. 
