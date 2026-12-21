@@ -4,8 +4,8 @@
 # Exact Factorio headless version + Wube's published SHA-256 (https://factorio.com/download/sha256sums/).
 # Bumped automatically by .github/workflows/05.yml when a new stable release ships. Changing these busts the build cache.
 # Declared ONCE here (global scope); stages inherit them with a bare ARG. 01.yml/05.yml expect exactly one line each.
-ARG FACTORIO_VERSION=2.1.25
-ARG FACTORIO_SHA256=78da2f5aa99e9e0af7586d6bf82c04aae91165d53036720dabb26e855688f3ae
+ARG FACTORIO_VERSION=2.1.28
+ARG FACTORIO_SHA256=5f207455970c4cfb9eee40c258c08122c7544a2b1f2bcf9d02bb94d901c33cbb
 
 #==============================================================================
 # Stage 1: download + verify + unpack. curl and xz-utils never reach the final image.
