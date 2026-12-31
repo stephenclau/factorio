@@ -2,7 +2,7 @@ name: 02.Google OSV Scheduled Scan
 
 on:
   schedule:
-    - cron: "30 2 15,30 * *"
+    - cron: "30 2 1,15 * *" # 1st and 15th; "15,30" skipped February
   workflow_dispatch:
   # Run on PRs that touch this file (e.g. Dependabot bumps of the reusable workflow),
   # so a breaking change is caught before merge instead of at the next scheduled run.
