@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "30 2 15,30 * *"
   workflow_dispatch:
+  # Run on PRs that touch this file (e.g. Dependabot bumps of the reusable workflow),
+  # so a breaking change is caught before merge instead of at the next scheduled run.
+  pull_request:
+    paths:
+      - '.github/workflows/02.yml'
 
 permissions:
   actions: read
@@ -12,10 +17,13 @@ permissions:
 
 jobs:
   osv-scheduled-scan:
-    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@b063649de1d90608953d3544d68935524358a428
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@b063649de1d90608953d3544d68935524358a428 # v2.8.1
     with:
+      # scan-args are passed to the osv-scanner CLI; the reusable workflow adds --output/--format itself.
       scan-args: |-
-        --results-file-name=osv-results.sarif
-        --upload-sarif:true
-  
-
+        -r
+        ./
+      # These are inputs of the reusable workflow, not scanner flags (passing them in scan-args broke v2.8.1).
+      results-file-name: osv-results.sarif
+      # PR tokens (incl. Dependabot) can't write to code scanning; upload only on schedule/manual runs.
+      upload-sarif: ${{ github.event_name != 'pull_request' }}
